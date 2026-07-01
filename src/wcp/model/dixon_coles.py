@@ -39,19 +39,17 @@ class DixonColes:
 
     def _pack(self, alpha: np.ndarray, beta: np.ndarray,
               gamma: float, rho: float) -> np.ndarray:
-        # free params: alpha[1:] (n-1), beta[1:] (n-1), gamma, rho  → 2*(n-1)+2
-        return np.concatenate([alpha[1:], beta[1:], [gamma, rho]])
+        # free params: alpha[1:] (n-1), beta (all n), gamma, rho  → 2n+1
+        return np.concatenate([alpha[1:], beta, [gamma, rho]])
 
     def _unpack(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float]:
         n = len(self.teams)
         alpha_free = x[: n - 1]
-        beta_free = x[n - 1 : 2 * n - 2]
-        gamma = float(x[2 * n - 2])
-        rho = float(x[2 * n - 1])
-        alpha0 = -alpha_free.sum()  # Σα = 0
-        beta0 = -beta_free.sum()    # Σβ = 0
+        beta = x[n - 1 : 2 * n - 1]      # all n beta values are free
+        gamma = float(x[2 * n - 1])
+        rho = float(x[2 * n])
+        alpha0 = -alpha_free.sum()         # Σα = 0 (only constraint)
         alpha = np.concatenate([[alpha0], alpha_free])
-        beta = np.concatenate([[beta0], beta_free])
         return alpha, beta, gamma, rho
 
     def _weights(self, dates: pd.Series, tournaments: pd.Series,
@@ -115,15 +113,14 @@ class DixonColes:
         mean_rate = (ctx["gh"].sum() + ctx["ga"].sum()) / (2 * len(ctx["gh"]))
         alpha_init = np.log(np.maximum(goals_scored / counts, 0.1)) - math.log(mean_rate)
         beta_init = np.log(np.maximum(goals_conceded / counts, 0.1)) - math.log(mean_rate)
-        # Re-centre to satisfy sum-zero constraints
+        # Re-centre alpha to satisfy Σα=0; beta is unconstrained so keep as-is
         alpha_init -= alpha_init.mean()
-        beta_init -= beta_init.mean()
 
-        # vector: alpha_free(n-1) + beta_free(n-1) + gamma + rho  → length 2*n
-        x0 = np.zeros(2 * n)
+        # vector: alpha_free(n-1) + beta(n) + gamma + rho  → length 2n+1
+        x0 = np.zeros(2 * n + 1)
         x0[: n - 1] = alpha_init[1:]
-        x0[n - 1 : 2 * n - 2] = beta_init[1:]
-        x0[2 * (n - 1)] = 0.3  # gamma initial
+        x0[n - 1 : 2 * n - 1] = beta_init        # all n beta values
+        x0[2 * n - 1] = 0.3  # gamma initial
         result = minimize(
             self._neg_log_likelihood, x0,
             args=(ctx,),
