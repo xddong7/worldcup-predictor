@@ -1,0 +1,33 @@
+{
+  "competition": {"code": "WC", "name": "FIFA World Cup"},
+  "matches": [
+    {
+      "id": 900001,
+      "utcDate": "2026-06-11T20:00:00Z",
+      "status": "FINISHED",
+      "matchday": 1,
+      "stage": "GROUP_STAGE",
+      "homeTeam": {"name": "Mexico"},
+      "awayTeam": {"name": "Poland"},
+      "score": {"fullTime": {"home": 1, "away": 0}}
+    },
+    {
+      "id": 900050,
+      "utcDate": "2026-07-04T18:00:00Z",
+      "status": "SCHEDULED",
+      "stage": "LAST_16",
+      "homeTeam": {"name": "France"},
+      "awayTeam": {"name": "Portugal"},
+      "score": {"fullTime": {"home": null, "away": null}}
+    },
+    {
+      "id": 900064,
+      "utcDate": "2026-07-19T20:00:00Z",
+      "status": "SCHEDULED",
+      "stage": "FINAL",
+      "homeTeam": {"name": "TBD"},
+      "awayTeam": {"name": "TBD"},
+      "score": {"fullTime": {"home": null, "away": null}}
+    }
+  ]
+}
