@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import json
+import os
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
+from dotenv import load_dotenv
 
+from wcp.data.footballdata import fetch_wc_matches, parse_wc_matches
+from wcp.data.merge import load_aliases, merge_sources
 from wcp.model.dixon_coles import DixonColes
 from wcp.model.elo import Elo
 from wcp.predict.outputs import (
@@ -113,7 +118,27 @@ def write_predictions(payload: dict, out_dir: Path) -> Path:
 
 
 def run(root: Path) -> Path:
-    matches = pd.read_parquet(Path(root) / "data" / "processed" / "matches.parquet")
+    load_dotenv(Path(root) / ".env")
+    parquet_path = Path(root) / "data" / "processed" / "matches.parquet"
+    matches = pd.read_parquet(parquet_path)
+
+    token = os.environ.get("FOOTBALL_DATA_TOKEN")
+    if token:
+        try:
+            raw_wc = fetch_wc_matches(token)
+            (Path(root) / "data" / "raw" / "wc2026.json").write_text(
+                json.dumps(raw_wc, ensure_ascii=False), encoding="utf-8"
+            )
+            fd_df = parse_wc_matches(raw_wc)
+            kaggle_only = matches[matches["match_id"].str.startswith("k_")].copy()
+            aliases = load_aliases(Path(root) / "team_aliases.yml")
+            matches = merge_sources(kaggle_only, fd_df, aliases)
+            matches.to_parquet(parquet_path, index=False)
+        except Exception as e:
+            warnings.warn(f"football-data refresh failed, using cached parquet: {e}")
+    else:
+        warnings.warn("FOOTBALL_DATA_TOKEN not set; skipping football-data refresh")
+
     payload = build_predictions_payload(matches)
     return write_predictions(payload, Path(root) / "predictions")
 
