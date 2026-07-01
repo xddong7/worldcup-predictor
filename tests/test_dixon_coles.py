@@ -117,3 +117,9 @@ def test_convergence_attribute_set():
     dc.fit(_synthetic_matches(n_per_pair=200))
     assert dc.converged is True
     assert isinstance(dc.fit_message, str)
+
+
+def test_rho_stays_within_bounds():
+    dc = DixonColes()
+    dc.fit(_synthetic_matches(n_per_pair=200))
+    assert -0.2 <= dc.rho <= 0.2

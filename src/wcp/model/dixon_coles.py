@@ -153,10 +153,14 @@ class DixonColes:
         x0[n - 1 : 2 * n - 1] = beta_init        # all n beta values
         x0[2 * n - 1] = 0.3  # gamma initial
         x0[2 * n] = -0.05    # rho initial (mild low-score correction)
+        # Bound rho to [-0.2, 0.2]: the standard DC range that keeps tau valid.
+        # All other params (alpha_free, beta, gamma) are unbounded.
+        bounds = [(None, None)] * (2 * n - 1) + [(None, None), (-0.2, 0.2)]
         result = minimize(
             self._neg_log_likelihood, x0,
             args=(ctx,),
             method="L-BFGS-B",
+            bounds=bounds,
             options={"maxiter": self.max_iter},
         )
         self.converged = bool(result.success)
