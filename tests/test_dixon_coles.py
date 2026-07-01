@@ -79,20 +79,26 @@ def test_constants_present():
 
 
 def test_tau_correction_raises_low_scores():
-    """With rho < 0, 1-1 probability should DECREASE vs independent Poisson."""
+    """With rho=-0.15, tau lifts (1,1) (tau(1,1)=1.15>1) and (0,0) (tau(0,0)=1+lam_h*lam_a*0.15>1) vs independent Poisson baseline."""
     dc = DixonColes()
     dc.fit(_synthetic_matches(n_per_pair=400))
-    # Force a known negative rho and compare 1-1 cell.
-    lam_h, lam_a = dc.match_lambdas("A", "B", neutral=True)
-    from scipy.stats import poisson
-    indep_1_1 = poisson.pmf(1, lam_h) * poisson.pmf(1, lam_a)
+
+    # Baseline: independent Poisson (rho=0, tau all-ones)
+    dc.rho = 0.0
+    sm_indep = dc.score_matrix("A", "B", neutral=True)
+
+    # tau-corrected: rho=-0.15 lifts (0,0), (1,1); depresses (0,1), (1,0)
     dc.rho = -0.15
-    sm = dc.score_matrix("A", "B", neutral=True)
-    # After tau (1,1) = 1 - rho = 1.15, 1-1 cell should shift; normalization means
-    # exact comparison depends on other cells, but tau(1,1) > 1 lifts 1-1 relative
-    # to independence.
-    assert sm[1, 1] > 0
-    assert sm.sum() == pytest.approx(1.0, abs=1e-6)
+    sm_tau = dc.score_matrix("A", "B", neutral=True)
+
+    # (1,1) and (0,0) should INCREASE (tau > 1 for these cells with rho=-0.15)
+    assert sm_tau[1, 1] > sm_indep[1, 1]
+    assert sm_tau[0, 0] > sm_indep[0, 0]
+    # (0,1) and (1,0) should DECREASE (tau = 1 + lam*rho with rho<0 gives tau<1)
+    assert sm_tau[0, 1] < sm_indep[0, 1]
+    assert sm_tau[1, 0] < sm_indep[1, 0]
+    # And the whole matrix still normalizes
+    assert sm_tau.sum() == pytest.approx(1.0, abs=1e-6)
 
 
 def test_tau_zero_zero_boundary():
