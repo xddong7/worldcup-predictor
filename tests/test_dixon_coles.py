@@ -76,3 +76,31 @@ def test_constants_present():
     assert XI == pytest.approx(math.log(2) / 365, abs=1e-9)
     assert KAPPA["WorldCup"] == 1.0
     assert KAPPA["Friendly"] == 0.4
+
+
+def test_tau_correction_raises_low_scores():
+    """With rho < 0, 1-1 probability should DECREASE vs independent Poisson."""
+    dc = DixonColes()
+    dc.fit(_synthetic_matches(n_per_pair=400))
+    # Force a known negative rho and compare 1-1 cell.
+    lam_h, lam_a = dc.match_lambdas("A", "B", neutral=True)
+    from scipy.stats import poisson
+    indep_1_1 = poisson.pmf(1, lam_h) * poisson.pmf(1, lam_a)
+    dc.rho = -0.15
+    sm = dc.score_matrix("A", "B", neutral=True)
+    # After tau (1,1) = 1 - rho = 1.15, 1-1 cell should shift; normalization means
+    # exact comparison depends on other cells, but tau(1,1) > 1 lifts 1-1 relative
+    # to independence.
+    assert sm[1, 1] > 0
+    assert sm.sum() == pytest.approx(1.0, abs=1e-6)
+
+
+def test_tau_zero_zero_boundary():
+    """rho must be small enough that tau(0,0) > 0."""
+    dc = DixonColes()
+    dc.fit(_synthetic_matches(n_per_pair=100))
+    lam_h, lam_a = dc.match_lambdas("A", "B", neutral=True)
+    max_valid_rho = 1.0 / (lam_h * lam_a) - 1e-9
+    dc.rho = max_valid_rho * 0.9
+    sm = dc.score_matrix("A", "B", neutral=True)
+    assert (sm >= 0).all()

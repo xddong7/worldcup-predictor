@@ -12,6 +12,19 @@ from wcp.data.schema import UnknownTeamError
 
 
 XI: float = math.log(2) / 365
+
+
+def _tau_matrix(lam_h: float, lam_a: float, rho: float,
+                max_goals: int) -> np.ndarray:
+    """Dixon-Coles low-score correction on the (0,0)/(0,1)/(1,0)/(1,1) cells."""
+    tau = np.ones((max_goals + 1, max_goals + 1))
+    tau[0, 0] = 1.0 - lam_h * lam_a * rho
+    tau[0, 1] = 1.0 + lam_h * rho
+    tau[1, 0] = 1.0 + lam_a * rho
+    tau[1, 1] = 1.0 - rho
+    return tau
+
+
 KAPPA: dict[str, float] = {
     "WorldCup": 1.0,
     "Euro": 1.0,
@@ -62,7 +75,7 @@ class DixonColes:
         return time_w * kappa_w
 
     def _neg_log_likelihood(self, x: np.ndarray, ctx: dict) -> float:
-        alpha, beta, gamma, _rho = self._unpack(x)
+        alpha, beta, gamma, rho = self._unpack(x)
         idx_h = ctx["idx_h"]
         idx_a = ctx["idx_a"]
         neutral_mask = ctx["neutral"]
@@ -72,7 +85,22 @@ class DixonColes:
         gh = ctx["gh"]
         ga = ctx["ga"]
         w = ctx["w"]
-        ll = poisson.logpmf(gh, lam_h) + poisson.logpmf(ga, lam_a)
+
+        indep_ll = poisson.logpmf(gh, lam_h) + poisson.logpmf(ga, lam_a)
+
+        tau = np.ones_like(gh, dtype=float)
+        m00 = (gh == 0) & (ga == 0)
+        m01 = (gh == 0) & (ga == 1)
+        m10 = (gh == 1) & (ga == 0)
+        m11 = (gh == 1) & (ga == 1)
+        tau = np.where(m00, 1.0 - lam_h * lam_a * rho, tau)
+        tau = np.where(m01, 1.0 + lam_h * rho, tau)
+        tau = np.where(m10, 1.0 + lam_a * rho, tau)
+        tau = np.where(m11, 1.0 - rho, tau)
+
+        eps = 1e-12
+        tau = np.clip(tau, eps, None)
+        ll = indep_ll + np.log(tau)
         return float(-(w * ll).sum())
 
     def fit(self, matches: pd.DataFrame,
@@ -121,6 +149,7 @@ class DixonColes:
         x0[: n - 1] = alpha_init[1:]
         x0[n - 1 : 2 * n - 1] = beta_init        # all n beta values
         x0[2 * n - 1] = 0.3  # gamma initial
+        x0[2 * n] = -0.05    # rho initial (mild low-score correction)
         result = minimize(
             self._neg_log_likelihood, x0,
             args=(ctx,),
@@ -161,5 +190,6 @@ class DixonColes:
         h_range = np.arange(max_goals + 1)
         p_h = poisson.pmf(h_range, lam_h)
         p_a = poisson.pmf(h_range, lam_a)
-        sm = np.outer(p_h, p_a)
+        sm = np.outer(p_h, p_a) * _tau_matrix(lam_h, lam_a, self.rho, max_goals)
+        sm = np.clip(sm, 0.0, None)
         return sm / sm.sum()
