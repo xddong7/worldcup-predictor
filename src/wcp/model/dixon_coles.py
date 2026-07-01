@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from typing import Iterable
 
 import numpy as np
@@ -49,6 +50,8 @@ class DixonColes:
         self._beta: np.ndarray | None = None
         self.gamma: float = 0.0
         self.rho: float = 0.0
+        self.converged: bool = False
+        self.fit_message: str = ""
 
     def _pack(self, alpha: np.ndarray, beta: np.ndarray,
               gamma: float, rho: float) -> np.ndarray:
@@ -156,6 +159,14 @@ class DixonColes:
             method="L-BFGS-B",
             options={"maxiter": self.max_iter},
         )
+        self.converged = bool(result.success)
+        self.fit_message = str(result.message)
+        if not self.converged:
+            warnings.warn(
+                f"Dixon-Coles fit did not converge: {self.fit_message}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         alpha, beta, gamma, rho = self._unpack(result.x)
         self._alpha = alpha
         self._beta = beta

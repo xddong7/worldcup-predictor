@@ -110,3 +110,10 @@ def test_tau_zero_zero_boundary():
     dc.rho = max_valid_rho * 0.9
     sm = dc.score_matrix("A", "B", neutral=True)
     assert (sm >= 0).all()
+
+
+def test_convergence_attribute_set():
+    dc = DixonColes()
+    dc.fit(_synthetic_matches(n_per_pair=200))
+    assert dc.converged is True
+    assert isinstance(dc.fit_message, str)
